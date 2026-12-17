@@ -1,7 +1,35 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:saia_lite_rt/saia_lite_rt.dart';
 
 void main() {
+  test('native Gemma import has its own identity outside browser defaults', () {
+    final gemma = LiteRtModelCatalog.findById('gemma3-270m-it-q8')!;
+    expect(gemma.name, 'Gemma 3 270M');
+    expect(gemma.downloadUrl, endsWith('/gemma3-270m-it-q8.litertlm'));
+    expect(gemma.sha256Hex, matches(RegExp(r'^[a-f0-9]{64}$')));
+    expect(gemma.requiresHfToken, isTrue);
+    expect(LiteRtModelCatalog.webCompatible, isNot(contains(gemma)));
+    final webAlias = LiteRtModelCatalog.findById('gemma3-270m-web')!;
+    expect(webAlias.id, 'qwen3-06b');
+    expect(webAlias.name, 'Itzli Fugaz · 0.6B');
+  });
+
+  test('native initialization requires an explicitly registered loader', () async {
+    final service = SaiaLiteRt.instance;
+    await expectLater(service.loadLiteRtLm(), throwsUnsupportedError);
+    SaiaLiteRt.registerNativeLmLoader((path, {required accelerator, onProgress}) async {
+      throw StateError('Initialization should not load any weights');
+    });
+    addTearDown(() => SaiaLiteRt.registerNativeLmLoader(null));
+    await service.loadLiteRtLm();
+    expect(service.isLmModelLoaded('gemma3-270m-it-q8.litertlm'), isFalse);
+    await expectLater(
+      service.loadLiteRtLm(moduleUrl: 'http://example.com/model.js'),
+      throwsArgumentError,
+    );
+  }, skip: kIsWeb);
+
   test('LiteRtModelCatalog.webCompatible excludes native .gguf and .cact artifacts', () {
     final webModels = LiteRtModelCatalog.webCompatible;
     expect(webModels, isNotEmpty);

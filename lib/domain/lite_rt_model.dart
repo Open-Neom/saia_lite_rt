@@ -19,6 +19,7 @@ class LiteRtModelInfo {
   final LiteRtModelType type;
   final String downloadUrl;
   final int sizeBytes;
+  final String? sha256Hex;
 
   /// Whether downloading this model requires a HuggingFace token (`hf_...`)
   /// and accepting the upstream model license.
@@ -45,6 +46,7 @@ class LiteRtModelInfo {
     required this.type,
     required this.downloadUrl,
     required this.sizeBytes,
+    this.sha256Hex,
     this.requiresHfToken = false,
     this.licenseUrl,
     this.tokenSetupUrl,
@@ -99,6 +101,24 @@ class LiteRtModelCatalog {
 
   static const String kHfTokensUrl = 'https://huggingface.co/settings/tokens';
 
+  /// Exact CPU bundle for verified, user-authorized imports. Kept separate
+  /// from the browser's ungated default models and legacy Gemma web aliases.
+  static const gemma3It270m = LiteRtModelInfo(
+    id: 'gemma3-270m-it-q8',
+    name: 'Gemma 3 270M',
+    description: 'Gemma 3 270M IT · Q8 · LiteRT-LM',
+    type: LiteRtModelType.chat,
+    downloadUrl:
+        'https://huggingface.co/litert-community/gemma-3-270m-it/resolve/'
+        '9d2093270fb5aa49a986b49b5779d763dde7b630/gemma3-270m-it-q8.litertlm',
+    sizeBytes: 304005120,
+    sha256Hex:
+        '757e9119fa5bd667a2774fb470ac4afcd3190a21c677f8e69a5d6bc908abdd63',
+    requiresHfToken: true,
+    licenseUrl: 'https://huggingface.co/litert-community/gemma-3-270m-it',
+    tokenSetupUrl: kHfTokensUrl,
+  );
+
   /// Full catalog including native-only embedded entries (`.gguf`, `.cact`).
   static const List<LiteRtModelInfo> catalogEntries = [
     // ── 1. Conversación y Razonamiento en Navegador (WebGPU — 100% Apache 2.0, 0 llaves) ──
@@ -113,16 +133,6 @@ class LiteRtModelCatalog {
       sizeBytes: 199229440, // ~190 MB
     ),
     LiteRtModelInfo(
-      id: 'qwen25-05b',
-      name: 'Itzli Fugaz · 0.5B',
-      description:
-          'Dominio ágil y multilingüe en español (500M parámetros · q4f16). '
-          'Descarga ligera y conversación fluida 100% en tu navegador sin enviar datos.',
-      type: LiteRtModelType.chat,
-      downloadUrl: 'Qwen2.5-0.5B-Instruct-q4f16_1-MLC',
-      sizeBytes: 278921216, // ~266 MB verificados en Chrome WebGPU
-    ),
-    LiteRtModelInfo(
       id: 'qwen3-06b',
       name: 'Itzli Fugaz · 0.6B',
       description:
@@ -133,16 +143,6 @@ class LiteRtModelCatalog {
       sizeBytes: 367001600, // ~350 MB
     ),
     LiteRtModelInfo(
-      id: 'qwen25-15b',
-      name: 'Itzli Centella · 1.5B',
-      description:
-          'Dominio conversacional ágil y redacción en español (1,500M parámetros · '
-          'ventana 4K). Requiere ~1.6 GB de VRAM.',
-      type: LiteRtModelType.chat,
-      downloadUrl: 'Qwen2.5-1.5B-Instruct-q4f16_1-MLC',
-      sizeBytes: 922746880, // ~880 MB
-    ),
-    LiteRtModelInfo(
       id: 'qwen3-17b',
       name: 'Itzli Centella · 1.7B',
       description:
@@ -151,16 +151,6 @@ class LiteRtModelCatalog {
       type: LiteRtModelType.chat,
       downloadUrl: 'Qwen3-1.7B-q4f16_1-MLC',
       sizeBytes: 1027604480, // ~980 MB
-    ),
-    LiteRtModelInfo(
-      id: 'qwen25-3b',
-      name: 'Itzli Centella · 3B',
-      description:
-          'Dominio completo de conversación natural, síntesis e instrucciones estructuradas '
-          '(3,000M parámetros · ventana 4K · ~2.5 GB VRAM).',
-      type: LiteRtModelType.chat,
-      downloadUrl: 'Qwen2.5-3B-Instruct-q4f16_1-MLC',
-      sizeBytes: 1782579200, // ~1.7 GB
     ),
     LiteRtModelInfo(
       id: 'gemma4-e2b-web',
@@ -368,11 +358,15 @@ class LiteRtModelCatalog {
   static const Map<String, String> _legacyIdAliases = {
     'gemma3-270m-web': 'qwen3-06b',
     'gemma3-1b-web': 'qwen3-17b',
-    'llama32-1b': 'qwen25-3b',
+    'llama32-1b': 'qwen3-17b',
+    'qwen25-05b': 'qwen3-06b',
+    'qwen25-15b': 'qwen3-17b',
+    'qwen25-3b': 'gemma4-e2b-web',
     'embeddinggemma-300m': 'bert-embedder',
   };
 
   static LiteRtModelInfo? findById(String id) {
+    if (id == gemma3It270m.id) return gemma3It270m;
     final canonicalId = _legacyIdAliases[id] ?? id;
     for (final m in all) {
       if (m.id == canonicalId || m.id == id) return m;
@@ -390,7 +384,7 @@ class LiteRtModelCatalog {
     int? availableStorageBytes,
     double? deviceMemoryGb,
   }) {
-    const minFugazStorageBytes = 600 * 1024 * 1024; // ~600 MB headroom for 266 MB model
+    const minFugazStorageBytes = 600 * 1024 * 1024; // ~600 MB headroom for 350 MB model
     const minChispaStorageBytes = 240 * 1024 * 1024; // ~240 MB headroom for 190 MB model
 
     final storageAllowsFugaz = availableStorageBytes == null ||
@@ -398,7 +392,7 @@ class LiteRtModelCatalog {
     final memoryAllowsFugaz =
         deviceMemoryGb == null || deviceMemoryGb >= 4.0;
     if (storageAllowsFugaz && memoryAllowsFugaz) {
-      return findById('qwen25-05b') ?? findById('smollm2-360m');
+      return findById('qwen3-06b') ?? findById('smollm2-360m');
     }
 
     final storageAllowsChispa = availableStorageBytes == null ||
@@ -440,7 +434,7 @@ class LiteRtModelCatalog {
             availableStorageBytes >= min17bStorage) &&
         (deviceMemoryGb == null || deviceMemoryGb >= 4.0);
     if (can17b) {
-      return findById('qwen3-17b') ?? findById('qwen25-05b');
+      return findById('qwen3-17b') ?? findById('qwen3-06b');
     }
 
     return selectRecommendedWebAuxiliaryModel(
@@ -553,6 +547,16 @@ abstract class LiteRtLmModel {
 
   /// Releases the resources allocated for this model.
   Future<void> dispose();
+}
+
+/// Optional schema-guided generation. Always validate the assembled text as
+/// the backend may fall back to plain local generation for unsupported schemas.
+abstract interface class LiteRtStructuredLmModel {
+  Stream<String> generateJsonStream(
+    String prompt, {
+    required Map<String, dynamic> jsonSchema,
+    required int maxTokens,
+  });
 }
 
 /// Optional multimodal capability implemented by WebGPU `@litert-lm/core`

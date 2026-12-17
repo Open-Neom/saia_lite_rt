@@ -95,7 +95,9 @@ class _StubLiteRtService implements SaiaLiteRtService {
     if (moduleUrl != null) {
       LiteRtUrlPolicy.validateTrustedModuleUrl(moduleUrl);
     }
-    throw UnsupportedError('LiteRT-LM is only supported on the Web platform.');
+    // The native provider initializes its engine lazily for a local bundle.
+    if (SaiaLiteRt._nativeLmLoader != null && moduleUrl == null) return;
+    throw UnsupportedError('No native LiteRT-LM loader for this request.');
   }
 
   @override

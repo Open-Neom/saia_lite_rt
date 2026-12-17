@@ -1,0 +1,3 @@
+dependency_overrides:
+  saia_lite_rt:
+    path: ../..

@@ -864,19 +864,71 @@ window.__saiaWebAi = {
           try { fn(text, prog); } catch (_) {}
         }
       };
-      let engine = this._engines[modelId];
-      if (engine && typeof engine.reload === 'function') {
-        if (typeof engine.setInitProgressCallback === 'function') {
-          engine.setInitProgressCallback(notify);
+      notify({ text: 'Inicializando motor WebGPU local...', progress: 0.02 });
+
+      // Detect shader-f16 support so GPUs without f16 automatically use q4f32_1-MLC.
+      let effectiveModelId = modelId;
+      const modelList = webllm && webllm.prebuiltAppConfig && Array.isArray(webllm.prebuiltAppConfig.model_list)
+        ? webllm.prebuiltAppConfig.model_list
+        : [];
+      const f32Candidate = modelId.includes('-q4f16_1-MLC')
+        ? modelId.replace('-q4f16_1-MLC', '-q4f32_1-MLC')
+        : null;
+      const hasF32Variant = Boolean(
+        f32Candidate && modelList.some((m) => m && m.model_id === f32Candidate)
+      );
+      if (hasF32Variant && typeof navigator !== 'undefined' && navigator.gpu) {
+        try {
+          const adapter = await navigator.gpu.requestAdapter();
+          if (adapter && adapter.features && typeof adapter.features.has === 'function' && !adapter.features.has('shader-f16')) {
+            effectiveModelId = f32Candidate;
+          }
+        } catch (_) {}
+      }
+
+      const initEngine = async (targetId, useIdb) => {
+        const existing = this._engines[modelId];
+        if (existing && typeof existing.reload === 'function' && !useIdb) {
+          if (typeof existing.setInitProgressCallback === 'function') {
+            existing.setInitProgressCallback(notify);
+          }
+          await existing.reload(targetId);
+          return existing;
         }
-        await engine.reload(modelId);
-      } else {
-        engine = await webllm.CreateMLCEngine(modelId, {
-          initProgressCallback: notify,
-        });
+        const cfg = { initProgressCallback: notify };
+        if (useIdb && webllm && webllm.prebuiltAppConfig) {
+          cfg.appConfig = Object.assign({}, webllm.prebuiltAppConfig, {
+            useIndexedDBCache: true,
+          });
+        }
+        return await webllm.CreateMLCEngine(targetId, cfg);
+      };
+
+      let engine;
+      try {
+        engine = await initEngine(effectiveModelId, false);
+      } catch (firstErr) {
+        const errMsg = String(firstErr || '');
+        const needsF32 = hasF32Variant &&
+            effectiveModelId !== f32Candidate &&
+            /shader-f16|f16/i.test(errMsg);
+        if (needsF32) {
+          effectiveModelId = f32Candidate;
+          notify({ text: 'Ajustando perfil de GPU (compatibilidad f32)...', progress: 0.05 });
+          try {
+            engine = await initEngine(effectiveModelId, false);
+          } catch (_) {
+            notify({ text: 'Reintentando descarga con caché IndexedDB...', progress: 0.08 });
+            engine = await initEngine(effectiveModelId, true);
+          }
+        } else {
+          notify({ text: 'Reintentando descarga con caché IndexedDB...', progress: 0.08 });
+          engine = await initEngine(effectiveModelId, true);
+        }
       }
       this._engines[modelId] = engine;
       this._loadedModels[modelId] = true;
+      notify({ text: 'Modelo listo en tu dispositivo', progress: 1.0 });
       return engine;
     })();
     this._loadingPromises[modelId] = loadTask;
